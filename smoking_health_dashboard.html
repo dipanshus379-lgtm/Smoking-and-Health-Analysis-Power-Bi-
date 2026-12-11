@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sapphire IQ | Smoking & Health Analysis Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --teal: #14b8a6;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --indigo: #818cf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 20px; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 16px; background: var(--panel); border: 1px solid var(--panel-border);
+      border-radius: 12px; padding: 18px 24px; margin-bottom: 18px;
+    }
+    header h1 { font-size: 1.35rem; font-weight: 700; letter-spacing: 0.2px; }
+    header p { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .file-btn, .reset-btn {
+      padding: 8px 14px; border-radius: 8px; border: 1px solid var(--panel-border);
+      background: #0f172a; color: var(--text); font-size: 0.85rem; cursor: pointer;
+    }
+    .reset-btn { background: var(--accent); color: #0f172a; font-weight: 600; border: none; }
+    .slicers {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px; margin-bottom: 18px;
+    }
+    .slicer-box {
+      background: var(--panel); border: 1px solid var(--panel-border);
+      border-radius: 10px; padding: 10px 14px;
+    }
+    .slicer-box label { display: block; font-size: 0.75rem; color: var(--muted); text-transform: uppercase; margin-bottom: 6px; font-weight: 600; }
+    .slicer-box select {
+      width: 100%; background: #0f172a; color: var(--text); border: 1px solid var(--panel-border);
+      border-radius: 6px; padding: 6px 8px; font-size: 0.88rem;
+    }
+    .kpis {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 14px; margin-bottom: 18px;
+    }
+    .kpi-card {
+      background: var(--panel); border: 1px solid var(--panel-border);
+      border-radius: 12px; padding: 16px 18px; border-top: 3px solid var(--accent);
+    }
+    .kpi-card:nth-child(2) { border-top-color: var(--rose); }
+    .kpi-card:nth-child(3) { border-top-color: var(--teal); }
+    .kpi-card:nth-child(4) { border-top-color: var(--amber); }
+    .kpi-card:nth-child(5) { border-top-color: var(--indigo); }
+    .kpi-title { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; font-weight: 600; }
+    .kpi-val { font-size: 1.75rem; font-weight: 700; margin: 6px 0 2px; }
+    .kpi-sub { font-size: 0.8rem; color: var(--muted); }
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(430px, 1fr));
+      gap: 16px;
+    }
+    .chart-card {
+      background: var(--panel); border: 1px solid var(--panel-border);
+      border-radius: 12px; padding: 16px 18px; min-height: 320px;
+      display: flex; flex-direction: column;
+    }
+    .chart-card h3 { font-size: 0.96rem; margin-bottom: 12px; color: #e2e8f0; }
+    .chart-wrap { position: relative; flex: 1; min-height: 250px; }
+    footer { margin-top: 18px; font-size: 0.78rem; color: var(--muted); text-align: center; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>SAPPHIRE IQ | Smoking & Health Analysis Dashboard</h1>
+      <p>Exploratory Healthcare Analytics across Demographics, Smoking Exposure, Cholesterol & Blood Pressure</p>
+    </div>
+    <div class="controls">
+      <input type="file" id="csvInput" accept=".csv" class="file-btn" title="Load Smoking_Health_Analysis.csv" />
+      <button class="reset-btn" onclick="resetFilters()">Reset All Slicers</button>
+    </div>
+  </header>
+
+  <section class="slicers">
+    <div class="slicer-box">
+      <label for="fAge">Age Group</label>
+      <select id="fAge" onchange="updateDashboard()">
+        <option value="ALL">All Age Groups</option>
+        <option value="18-29">18-29</option>
+        <option value="30-44">30-44</option>
+        <option value="45-59">45-59</option>
+        <option value="60+">60+</option>
+      </select>
+    </div>
+    <div class="slicer-box">
+      <label for="fSmoke">Smoking Status</label>
+      <select id="fSmoke" onchange="updateDashboard()">
+        <option value="ALL">All Statuses</option>
+        <option value="Current Smoker">Current Smoker</option>
+        <option value="Former Smoker">Former Smoker</option>
+        <option value="Never Smoked">Never Smoked</option>
+      </select>
+    </div>
+    <div class="slicer-box">
+      <label for="fBP">BP Risk Category</label>
+      <select id="fBP" onchange="updateDashboard()">
+        <option value="ALL">All BP Categories</option>
+        <option value="Lower Range">Lower Range</option>
+        <option value="Elevated">Elevated</option>
+        <option value="High">High</option>
+      </select>
+    </div>
+    <div class="slicer-box">
+      <label for="fRegion">Region</label>
+      <select id="fRegion" onchange="updateDashboard()">
+        <option value="ALL">All Regions</option>
+        <option value="North">North</option>
+        <option value="West">West</option>
+        <option value="South">South</option>
+        <option value="East">East</option>
+        <option value="Central">Central</option>
+      </select>
+    </div>
+    <div class="slicer-box">
+      <label for="fGender">Gender</label>
+      <select id="fGender" onchange="updateDashboard()">
+        <option value="ALL">All Genders</option>
+        <option value="Male">Male</option>
+        <option value="Female">Female</option>
+        <option value="Other">Other</option>
+      </select>
+    </div>
+  </section>
+
+  <section class="kpis">
+    <div class="kpi-card">
+      <div class="kpi-title">Total Patients</div>
+      <div class="kpi-val" id="kTotal">—</div>
+      <div class="kpi-sub" id="kTotalSub">100% of filtered cohort</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-title">Current Smokers</div>
+      <div class="kpi-val" id="kSmokers">—</div>
+      <div class="kpi-sub" id="kSmokersSub">—</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-title">Recorded Organ Category</div>
+      <div class="kpi-val" id="kOrgan">—</div>
+      <div class="kpi-sub" id="kOrganSub">—</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-title">Recorded Health Condition</div>
+      <div class="kpi-val" id="kCond">—</div>
+      <div class="kpi-sub" id="kCondSub">—</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-title">Avg Total Cholesterol</div>
+      <div class="kpi-val" id="kChol">—</div>
+      <div class="kpi-sub">mg/dL across filtered patients</div>
+    </div>
+  </section>
+
+  <section class="grid">
+    <div class="chart-card">
+      <h3>1. Smoking Status Distribution</h3>
+      <div class="chart-wrap"><canvas id="cStatus"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h3>2. Average Cigarettes / Day by Smoking Status</h3>
+      <div class="chart-wrap"><canvas id="cCig"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h3>3. Current Smokers Across Age Groups</h3>
+      <div class="chart-wrap"><canvas id="cAgeSmokers"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h3>4. Mean Total Cholesterol (mg/dL) by BP Risk Category</h3>
+      <div class="chart-wrap"><canvas id="cCholBP"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h3>5. Organ-Wise Health Condition Distribution</h3>
+      <div class="chart-wrap"><canvas id="cOrgan"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h3>6. Recorded Conditions by Estimated Smoking Exposure (Pack-Years)</h3>
+      <div class="chart-wrap"><canvas id="cExposure"></canvas></div>
+    </div>
+  </section>
+
+  <footer>
+    Note: Designed for educational and exploratory analysis; does not establish medical diagnoses or causal claims.
+  </footer>
+
+  <script>
+    let rawData = [];
+    const charts = {};
+
+    function enrichRow(r) {
+      const age = Number(r.Age);
+      const sbp = Number(r.Systolic_BP_mmHg);
+      const dbp = Number(r.Diastolic_BP_mmHg);
+      const cig = Number(r.Cigarettes_Per_Day);
+      const yrs = Number(r.Years_Smoking);
+      const py = (cig / 20) * yrs;
+
+      let ageGroup = '60+';
+      if (age < 30) ageGroup = '18-29';
+      else if (age < 45) ageGroup = '30-44';
+      else if (age < 60) ageGroup = '45-59';
+
+      let bpRisk = 'Lower Range';
+      if (sbp >= 140 || dbp >= 90) bpRisk = 'High';
+      else if (sbp >= 120 || dbp >= 80) bpRisk = 'Elevated';
+
+      let expTier = '20+ Pack-Years';
+      if (py === 0) expTier = '0 (None)';
+      else if (py < 10) expTier = '< 10 Pack-Years';
+      else if (py < 20) expTier = '10-19.9 Pack-Years';
+
+      return {
+        ...r,
+        Age: age,
+        Cigarettes_Per_Day: cig,
+        Years_Smoking: yrs,
+        Total_Cholesterol_mg_dL: Number(r.Total_Cholesterol_mg_dL),
+        Systolic_BP_mmHg: sbp,
+        Diastolic_BP_mmHg: dbp,
+        Age_Group: ageGroup,
+        BP_Risk: bpRisk,
+        Exposure_Tier: expTier
+      };
+    }
+
+    function loadCSVText(csvText) {
+      const parsed = Papa.parse(csvText, { header: true, skipEmptyLines: true });
+      rawData = parsed.data.map(enrichRow);
+      updateDashboard();
+    }
+
+    document.getElementById('csvInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => loadCSVText(ev.target.result);
+      reader.readAsText(file);
+    });
+
+    // Auto-load if served alongside Smoking_Health_Analysis.csv
+    fetch('Smoking_Health_Analysis.csv')
+      .then(res => res.ok ? res.text() : Promise.reject())
+      .then(loadCSVText)
+      .catch(() => console.log('Select Smoking_Health_Analysis.csv via the top-right file picker.'));
+
+    function resetFilters() {
+      ['fAge', 'fSmoke', 'fBP', 'fRegion', 'fGender'].forEach(id => document.getElementById(id).value = 'ALL');
+      updateDashboard();
+    }
+
+    function renderChart(id, config) {
+      if (charts[id]) charts[id].destroy();
+      Chart.defaults.color = '#cbd5e1';
+      Chart.defaults.borderColor = '#334155';
+      charts[id] = new Chart(document.getElementById(id), config);
+    }
+
+    function updateDashboard() {
+      const fAge = document.getElementById('fAge').value;
+      const fSmoke = document.getElementById('fSmoke').value;
+      const fBP = document.getElementById('fBP').value;
+      const fRegion = document.getElementById('fRegion').value;
+      const fGender = document.getElementById('fGender').value;
+
+      const rows = rawData.filter(r =>
+        (fAge === 'ALL' || r.Age_Group === fAge) &&
+        (fSmoke === 'ALL' || r.Smoking_Status === fSmoke) &&
+        (fBP === 'ALL' || r.BP_Risk === fBP) &&
+        (fRegion === 'ALL' || r.Region === fRegion) &&
+        (fGender === 'ALL' || r.Gender === fGender)
+      );
+
+      const n = rows.length;
+      const smokers = rows.filter(r => r.Smoking_Status === 'Current Smoker').length;
+      const organs = rows.filter(r => r.Diagnosed_Organ !== 'No Recorded Organ Condition').length;
+      const conds = rows.filter(r => r.Health_Condition !== 'No Diagnosed Condition').length;
+      const avgChol = n ? (rows.reduce((a, b) => a + b.Total_Cholesterol_mg_dL, 0) / n) : 0;
+
+      document.getElementById('kTotal').textContent = n.toLocaleString();
+      document.getElementById('kSmokers').textContent = smokers.toLocaleString();
+      document.getElementById('kSmokersSub').textContent = n ? `${((smokers / n) * 100).toFixed(2)}% of filtered` : '0%';
+      document.getElementById('kOrgan').textContent = organs.toLocaleString();
+      document.getElementById('kOrganSub').textContent = n ? `${((organs / n) * 100).toFixed(2)}% with organ category` : '0%';
+      document.getElementById('kCond').textContent = conds.toLocaleString();
+      document.getElementById('kCondSub').textContent = n ? `${((conds / n) * 100).toFixed(2)}% with condition` : '0%';
+      document.getElementById('kChol').textContent = n ? avgChol.toFixed(2) : '—';
+
+      // 1. Smoking Status Distribution
+      const statuses = ['Never Smoked', 'Current Smoker', 'Former Smoker'];
+      const statusCounts = statuses.map(s => rows.filter(r => r.Smoking_Status === s).length);
+      renderChart('cStatus', {
+        type: 'doughnut',
+        data: { labels: statuses, datasets: [{ data: statusCounts, backgroundColor: ['#38bdf8', '#f43f5e', '#f59e0b'] }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+      });
+
+      // 2. Avg Cigarettes / Day by Smoking Status
+      const avgCigs = statuses.map(s => {
+        const sub = rows.filter(r => r.Smoking_Status === s);
+        return sub.length ? +(sub.reduce((a, b) => a + b.Cigarettes_Per_Day, 0) / sub.length).toFixed(2) : 0;
+      });
+      renderChart('cCig', {
+        type: 'bar',
+        data: { labels: statuses, datasets: [{ label: 'Avg Cigarettes/Day', data: avgCigs, backgroundColor: ['#38bdf8', '#f43f5e', '#f59e0b'] }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      });
+
+      // 3. Current Smokers Across Age Groups
+      const ages = ['18-29', '30-44', '45-59', '60+'];
+      const ageSmk = ages.map(a => rows.filter(r => r.Age_Group === a && r.Smoking_Status === 'Current Smoker').length);
+      renderChart('cAgeSmokers', {
+        type: 'bar',
+        data: { labels: ages, datasets: [{ label: 'Current Smokers', data: ageSmk, backgroundColor: '#818cf8' }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      });
+
+      // 4. Mean Cholesterol by BP Risk Category
+      const bps = ['Lower Range', 'Elevated', 'High'];
+      const cholByBP = bps.map(b => {
+        const sub = rows.filter(r => r.BP_Risk === b);
+        return sub.length ? +(sub.reduce((a, x) => a + x.Total_Cholesterol_mg_dL, 0) / sub.length).toFixed(2) : 0;
+      });
+      renderChart('cCholBP', {
+        type: 'bar',
+        data: { labels: bps, datasets: [{ label: 'Avg Cholesterol (mg/dL)', data: cholByBP, backgroundColor: ['#14b8a6', '#f59e0b', '#f43f5e'] }] },
+        options: { responsive: true, maintainAspectRatio: false, scales: { y: { min: 170 } }, plugins: { legend: { display: false } } }
+      });
+
+      // 5. Organ-Wise Recorded vs Unrecorded Conditions
+      const orgList = ['Lungs', 'Heart', 'Liver', 'Kidneys', 'No Recorded Organ Condition'];
+      const recByOrg = orgList.map(o => rows.filter(r => r.Diagnosed_Organ === o && r.Health_Condition !== 'No Diagnosed Condition').length);
+      const unrecByOrg = orgList.map(o => rows.filter(r => r.Diagnosed_Organ === o && r.Health_Condition === 'No Diagnosed Condition').length);
+      renderChart('cOrgan', {
+        type: 'bar',
+        data: {
+          labels: orgList,
+          datasets: [
+            { label: 'Recorded Health Condition', data: recByOrg, backgroundColor: '#14b8a6' },
+            { label: 'No Diagnosed Condition', data: unrecByOrg, backgroundColor: '#475569' }
+          ]
+        },
+        options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, scales: { x: { stacked: true }, y: { stacked: true } } }
+      });
+
+      // 6. Recorded Health Conditions by Exposure Tier
+      const tiers = ['0 (None)', '< 10 Pack-Years', '10-19.9 Pack-Years', '20+ Pack-Years'];
+      const recByTier = tiers.map(t => rows.filter(r => r.Exposure_Tier === t && r.Health_Condition !== 'No Diagnosed Condition').length);
+      renderChart('cExposure', {
+        type: 'bar',
+        data: { labels: tiers, datasets: [{ label: 'Patients with Recorded Condition', data: recByTier, backgroundColor: '#38bdf8' }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      });
+    }
+  </script>
+</body>
+</html>
